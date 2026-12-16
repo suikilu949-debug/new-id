@@ -72,9 +72,9 @@ class StartupConsole:
         self.rows = {}
         self.line = 0
         self.statuses = {
-            "service": ("WAIT", "Save service", "Starting up"),
+            "service": ("WAIT", "Editor engine", "Starting up"),
             "keys": ("WAIT", "Xbox keys", "Checking setup"),
-            "window": ("OPEN", "Editor window", "Starting up"),
+            "window": ("OPEN", "Desktop window", "Starting up"),
         }
 
     def start(self, root, enabled=None):

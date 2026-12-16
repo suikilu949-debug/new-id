@@ -24,7 +24,7 @@ class StartupConsoleTests(unittest.TestCase):
         self.assertTrue(screen.start(ROOT, enabled=True))
         text = output.getvalue()
         for expected in ("IDENTITY", "THEFT", "new face, who dis?", "GTA VI story saves",
-                         "Save service", "Xbox keys", "Editor window", "Keep this window open"):
+                         "Editor engine", "Xbox keys", "Desktop window", "Keep this window open"):
             self.assertIn(expected, text)
         self.assertRegex(text, r"v\d+\.\d+\.\d+")
         self.assertNotIn("127.0.0.1", text)
@@ -35,12 +35,12 @@ class StartupConsoleTests(unittest.TestCase):
         screen = startup_console.StartupConsole(output)
         screen.start(ROOT, enabled=True)
 
-        screen.status("service", "READY", "Save service is ready")
+        screen.status("service", "READY", "Editor engine is ready")
         screen.status("keys", "OPTIONAL", "Not configured; Xbox imports stay optional")
 
         text = output.getvalue()
-        self.assertIn("READY    │ Save service", text)
-        self.assertIn("Save service is ready", text)
+        self.assertIn("READY    │ Editor engine", text)
+        self.assertIn("Editor engine is ready", text)
         self.assertIn("OPTIONAL │ Xbox keys", text)
         with self.assertRaises(KeyError):
             screen.status("path", "READY", "not shown")
@@ -57,6 +57,7 @@ class StartupConsoleTests(unittest.TestCase):
 
     def test_windows_builds_keep_the_console_window(self):
         self.assertNotIn("--noconsole", BUILD)
+        self.assertIn('"%ROOT%\\engine\\desktop.py"', BUILD)
         self.assertIn("--onedir", BUILD)
         self.assertIn("--onefile", BUILD)
 

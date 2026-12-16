@@ -11538,10 +11538,11 @@ def startup_status(key, state, detail):
         startup_console.status(key, state, detail)
 
 
-def main():
+def main(embedded=False):
+    """Run the save engine, optionally serving requests only in-process to the desktop UI."""
     url = 'http://%s:%d' % (BIND if BIND not in ('', '0.0.0.0') else '127.0.0.1', PORT)
-    open_ui = (DESKTOP or '--open' in sys.argv) and not os.environ.get('SAVEGARAGE_NO_BROWSER')
-    if already_running():                       # already running: just open the page again
+    open_ui = not embedded and (DESKTOP or '--open' in sys.argv) and not os.environ.get('SAVEGARAGE_NO_BROWSER')
+    if not embedded and already_running():       # already running: just open the page again
         startup_status('service', 'READY', 'Save service is already running')
         if open_ui:
             startup_status('window', 'OPEN', 'Opening the editor')
@@ -11562,23 +11563,27 @@ def main():
     load_signin()                               # and a config.json holding a sign-in that others could read is made private
     settle_all_swaps()                          # saves whose edits were being saved when Save Garage was closed (1.57.0)
     keep_limits()                               # GarlicSaves' rate limit and pauses from before a restart (1.56.0)
-    srv = ThreadingHTTPServer((BIND, PORT), H)
-    SRV['s'] = srv
-    try:
-        import faulthandler                     # main.py's start-up stack dump: the address is open, it isn't needed
-        faulthandler.cancel_dump_traceback_later()
-    except Exception:
-        pass
-    if startup_console.active():
+    srv = None
+    if not embedded:
+        srv = ThreadingHTTPServer((BIND, PORT), H)
+        SRV['s'] = srv
+        try:
+            import faulthandler                 # main.py's start-up stack dump: the address is open, it isn't needed
+            faulthandler.cancel_dump_traceback_later()
+        except Exception:
+            pass
+    if embedded:
+        startup_status('service', 'READY', 'Editor engine ready; no network listener')
+    elif startup_console.active():
         startup_status('service', 'READY', 'Save service is ready')
     else:
         print('Save Garage running: ' + url, flush=True)
     pagecheck.problems(UI, fresh=True, say=say_log)     # the page's own files missing: said in the log at once
     if DEV_KEY:
         print('Using the worker key in %s (development and tests only).' % garlic.DEV_KEY_ENV, flush=True)
-    if os.environ.get('SAVEGARAGE_LIFELINE') == 'stdin':   # a desktop app owns this service: it ends with the app
+    if not embedded and os.environ.get('SAVEGARAGE_LIFELINE') == 'stdin':  # a desktop app owns this service: it ends with the app
         threading.Thread(target=lifeline_watch, daemon=True).start()
-    elif DESKTOP and (MAC or os.name == 'nt'):     # desktop builds: quit when the page has been gone a while
+    elif not embedded and DESKTOP and (MAC or os.name == 'nt'):  # desktop builds: quit when the page has been gone a while
         threading.Thread(target=idle_watch, daemon=True).start()
     if open_ui:
         startup_status('window', 'OPEN', 'Opening the editor')
@@ -11591,6 +11596,16 @@ def main():
     AWAKE.enable()                              # awake-161: from now on a job keeps the computer from sleeping
     ACCOUNT_INFO['live'] = True
     account_check()                             # the signed-in account's name and Priority (1.59.0), in the background
+    if embedded:
+        def watch_embedded_restart():
+            RESTART.wait()
+            kill_proc()
+            cleanup_session_pairings()
+            awake_off()
+            updater.restart_process(chosen=UPDATER.chosen)
+
+        threading.Thread(target=watch_embedded_restart, daemon=True).start()
+        return
     srv.serve_forever()
     if RESTART.is_set():                           # Restart now: free the port, then start again (installs the update)
         srv.server_close()
